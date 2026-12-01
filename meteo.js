@@ -116,6 +116,7 @@
   }
  }
  const activityTargets={
+  christmasTree:()=>[window.CasaChristmasTree?.snapshot().position.floor||'3',window.CasaChristmasTree?.open],
   tv:()=>['3',window.CasaTV?.open],
   playstation:()=>['3',()=>openRoomActivity('3','living','playstation')],
   soundbar:()=>['3',()=>openRoomActivity('3','living','soundbar')],
