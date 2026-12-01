@@ -54,7 +54,8 @@
       },
       write(key, value) { localStorage.setItem(prefix + key, JSON.stringify(value)); }
     };
-    const layoutDefault = {shown: false, x: null, y: null};
+    // New installations show confirmed residents; saved visibility choices still take precedence.
+    const layoutDefault = {shown: true, x: null, y: null};
     let layout = layoutDefault;
     let snapshot, account, selected, savedLayout, lastPoll = 0, syncing = false, syncQueued = false;
     let settingsGeneration = 0;
