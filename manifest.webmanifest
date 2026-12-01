@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Casa Leal Duplex",
+  "short_name": "Casa Leal Duplex",
+  "lang": "pt-PT",
+  "description": "Controlo da casa dos Condados e dos dispositivos Shelly.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#203334",
+  "theme_color": "#203334",
+  "icons": [
+    {
+      "src": "assets/icons/apple-touch-icon-duplex.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
