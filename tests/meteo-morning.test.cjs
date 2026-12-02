@@ -15,3 +15,20 @@ test('morning action revalidates state at click, commands only master open, neve
  api.hasUnsavedChanges=()=>false;api.command=async()=>{calls.push('rejected');return undefined};assert.equal(await a(api,()=>b,()=>c),false);assert.deepEqual(calls,['rejected']);
  api.command=async()=>{calls.push('error');throw Error('network')};await assert.rejects(a(api,()=>b,()=>c));assert.deepEqual(calls,['rejected','error']);
 });
+
+
+test('chosen local morning time allows the button before sunrise and keeps all state guards',async()=>{
+ const M=require('../meteo-core.js'),now=Date.UTC(2026,11,2,7,30),b={ready:true,position:0};
+ const c={red:true,now,sunrise:Date.UTC(2026,11,2,7,39),sunset:Date.UTC(2026,11,2,17,10),morningBlindStart:'06:00',timezone:'Europe/Lisbon'};
+ assert.equal(M.morningBlindVisible(c,b),true);
+ assert.equal(M.morningBlindVisible({...c,morningBlindStart:'07:30'},b),true);
+ for(const patch of [{morningBlindStart:'07:31'},{morningBlindStart:'24:00'},{morningBlindStart:'6:00'},{timezone:'invalid-zone'},{red:false},{now:c.sunset}])assert.equal(M.morningBlindVisible({...c,...patch},b),false);
+ for(const blind of [{ready:false,position:0},{ready:true,position:1},null])assert.equal(M.morningBlindVisible(c,blind),false);
+ const summer={...c,now:Date.UTC(2026,6,2,6,30),sunrise:Date.UTC(2026,6,2,5,10),sunset:Date.UTC(2026,6,2,20,10),morningBlindStart:'07:30'};
+ assert.equal(M.morningBlindVisible(summer,b),true);assert.equal(M.morningBlindVisible({...summer,morningBlindStart:'07:31'},b),false);
+ let calls=[];const api={isBusy:()=>false,hasUnsavedChanges:()=>false,command:async(...a)=>{calls.push(a);return true}};
+ assert.equal(await M.morningBlindAction(api,()=>b,()=>c),true);assert.deepEqual(calls,[['master','open']]);
+ calls=[];assert.equal(await M.morningBlindAction(api,()=>b,()=>({...c,morningBlindStart:'08:00'})),false);assert.equal(calls.length,0);
+ assert.deepEqual(M.preferences({morningBlindStart:'07:30'}),{morningBlindStart:'07:30'});
+ for(const value of ['24:00','7:30',null,7])assert.throws(()=>M.preferences({morningBlindStart:value}));
+});
