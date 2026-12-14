@@ -42,7 +42,7 @@
   }
 
   function mount(house) {
-    const group = document.querySelector('#plant-display-settings .display-settings');
+    const group = document.getElementById('presence-settings-content')||document.querySelector('#plant-display-settings .display-settings');
     const header = document.querySelector('.topbar');
     const information = header?.querySelector('.header-information');
     if (!group || !information) return;
@@ -54,7 +54,8 @@
       },
       write(key, value) { localStorage.setItem(prefix + key, JSON.stringify(value)); }
     };
-    const layoutDefault = {shown: false, x: null, y: null};
+    // New installations show confirmed residents; saved visibility choices still take precedence.
+    const layoutDefault = {shown: true, x: null, y: null};
     let layout = layoutDefault;
     let snapshot, account, selected, savedLayout, lastPoll = 0, syncing = false, syncQueued = false;
     let settingsGeneration = 0;
@@ -73,7 +74,7 @@
       preference.className = 'settings-row';
       preference.setAttribute('role', 'checkbox');
       preference.innerHTML = '<span>' + ICON + '</span>' + preferenceLabel;
-      preference.append(group.querySelector('.row-check').cloneNode(true));
+      preference.append(document.querySelector('#plant-display-settings .row-check').cloneNode(true));
     } else {
       preference.className = 'check-row';
       preference.innerHTML = ICON.replace('<svg ', '<svg class="setting-check-icon" ') +
@@ -100,7 +101,8 @@
     const size = group.querySelector('.sensor-size-setting, #room-power-size')?.closest('.sensor-size-setting, section');
     group.insertBefore(preference, size?.parentElement === group ? size : null);
     const avatarName = index => {
-      const person = snapshot?.people?.[index];
+      const configured=account&&storage.read(account.user+':config');
+      const person = configured?.people?.[index]||snapshot?.people?.[index];
       return typeof person?.name === 'string' && person.name ? person.name : defaults[index];
     };
     const photos = window.CasaPresencePhotos?.mount({
@@ -159,11 +161,13 @@
     const historyButtons=defaults.map((name,id)=>{const b=document.createElement('button');b.type='button';b.dataset.presenceHistory=id;b.setAttribute('aria-haspopup','dialog');b.innerHTML='<span class="presence-history-shortcut-photo">'+ICON+'<img alt="" hidden></span><span class="presence-history-shortcut-label"></span>';historyShortcuts.append(b);return b});
     group.append(historyShortcuts);
     window.CasaPresence.openSettings = () => {
-      window.CasaSettingsMenu?.openPlant();
+      if(window.CasaSettingsMenu?.openPresence)window.CasaSettingsMenu.openPresence();else window.CasaSettingsMenu?.openPlant();
       settings.open = true;
       settings.scrollIntoView({block:'start'});
       settings.querySelector('summary').focus({preventScroll:true});
     };
+
+    window.CasaPresence.automationSnapshot = () => ({emitter:!!account&&isEmitter(),checkedAt:snapshot?.checkedAt??0,people:defaults.map((_,id)=>({state:snapshot?.people?.[id]?.state||'unknown'}))});
 
     window.CasaPresence.snapshot = () => {
       const age = Date.now() - Number(snapshot?.checkedAt);
@@ -174,6 +178,7 @@
     };
 
     function render() {
+      window.dispatchEvent(new Event('presencechange'));
       historyButtons.forEach((b,id)=>{const name=config()?.people?.[id]?.name||avatarName(id);b.querySelector('.presence-history-shortcut-label').textContent='Histórico '+name;b.setAttribute('aria-label','Histórico de presença · '+name);photos?.setImage(b,photos.current(id))});
       vehicle = window.CasaVehiclePresenceCore.state(snapshot?.people, charging(), snapshot?.vehicle || vehicle);
       document.body.classList.toggle('vehicle-absent', !vehicle.present);
@@ -218,6 +223,18 @@
     const configKey = current => current.user + ':config';
     const config = () => account && storage.read(configKey(account));
     window.CasaPresence.backupConfig = () => config() || storage.read('restored-config');
+    window.CasaPresence.sharedConfiguration = () => {
+      const v=config();if(!v)return null;
+      const {key,revision,...shared}=v;return window.CasaPlantSettingsSync.presenceConfiguration(shared);
+    };
+    window.CasaPresence.applySharedConfiguration = value => {
+      const clean=window.CasaPlantSettingsSync.presenceConfiguration(value);
+      if(!account||!clean||form.contains(document.activeElement)||window.CasaSharedConfig.equal(window.CasaPresence.sharedConfiguration(),clean))return;
+      const previous=config();
+      try{storage.write(configKey(account),{...clean,key:previous?.key||'',revision:Date.now()});++settingsGeneration;resetPoll();populate();render()}catch{}
+    };
+    const publishConfiguration=()=>{const value=window.CasaPresence.sharedConfiguration();if(value)window.dispatchEvent(new CustomEvent('housepreferencechange',{detail:{setting:'presence-config',value}}))};
+
     window.CasaPresence.backupStorageKey = () => prefix + (account ? configKey(account) : 'restored-config');
     const option = (select, value, name) => select.add(new Option(name, value));
     function populate() {
@@ -318,6 +335,7 @@
         storage.write(configKey(account), {key: apiKey, host: inputs.host.value, site: inputs.site.value,
           hostName: inputs.host.selectedOptions[0].textContent, siteName: inputs.site.selectedOptions[0].textContent,
           people, revision: Date.now()});
+        publishConfiguration();
         resetPoll();
         removed = false;
         populate();
@@ -362,6 +380,7 @@
         return;
       }
       if (account !== current || !isEmitter() || config()?.revision !== settings.revision) return;
+      if(window.CasaHistorySyncAccess?.ensureWriter&&!await window.CasaHistorySyncAccess.ensureWriter())return;
       const now = Date.now();
       let learned = false;
       const claimed = new Set(settings.people.map(person => person.mac).filter(Boolean));
@@ -380,7 +399,7 @@
         return {name: person.name, state};
       });
       if (learned) {
-        try { storage.write(configKey(current), settings); } catch {}
+        try { storage.write(configKey(current), settings);publishConfiguration(); } catch {}
       }
       const next = {checkedAt: now, people,
         vehicle:window.CasaVehiclePresenceCore.state(people, charging(), vehicle)};
@@ -399,6 +418,7 @@
       const current = account;
       syncing = true;
       try {
+        if(isEmitter()&&window.CasaHistorySyncAccess?.ensureWriter&&!await window.CasaHistorySyncAccess.ensureWriter())return;
         const pending = savedLayout;
         if (pending) {
           await store(current, 'layout', pending);

@@ -116,6 +116,7 @@
   }
  }
  const activityTargets={
+  christmasTree:()=>[window.CasaChristmasTree?.snapshot().position.floor||'3',window.CasaChristmasTree?.open],
   tv:()=>['3',window.CasaTV?.open],
   playstation:()=>['3',()=>openRoomActivity('3','living','playstation')],
   soundbar:()=>['3',()=>openRoomActivity('3','living','soundbar')],
@@ -178,8 +179,9 @@
   return true;
  }
  function toggleLamp(){return CasaMeteoCore.lampAction(window.CasaShelly,settings)}
- async function openMorningBlind({sunrise,sunset}={}){
-  const context=()=>({red:!host.hidden&&!document.hidden&&frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red',now:Date.now(),sunrise,sunset});
+ async function openMorningBlind({sunrise,sunset,timezone}={}){
+  let prefs={};try{prefs=CasaMeteoCore.preferences(JSON.parse(localStorage.getItem('casa-nl-meteo-v1')||'{}'))}catch{}
+  const context=()=>({red:!host.hidden&&!document.hidden&&frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red',now:Date.now(),sunrise,sunset,morningBlindStart:prefs.morningBlindStart||'06:00',timezone:window.CasaEnvironment?.getState().city?.timezone||timezone||'Europe/Lisbon'});
   const cloud=window.CasaCloudRead;
   const api=cloud&&{isBusy:()=>cloud.isBusy(),hasUnsavedChanges:()=>window.CasaShellySetup.isDirty(),command:async(role,target)=>{if(role!=='master'||target!=='open')return false;const result=await cloud.commandBlind('master-north','open');return result?.accepted===true}};
   return CasaMeteoCore.morningBlindAction(api,()=>window.CasaMeteoBridge.bedroomBlind(),context);
@@ -191,6 +193,8 @@
   if(!indoorSensors().some(sensor=>sensor.id===id&&sensor.configured))return false;
   let previous={};try{previous=CasaMeteoCore.preferences(JSON.parse(localStorage.getItem('casa-nl-meteo-v1')||'{}'))}catch{}
   const next=CasaMeteoCore.preferences({...previous,indoorSensor:id});chosenIndoorSensor=id;try{localStorage.setItem('casa-nl-meteo-v1',JSON.stringify(next))}catch{}
+  window.dispatchEvent(new CustomEvent('housepreferencechange',{detail:{setting:'meteo-settings',value:next}}));
+  window.dispatchEvent(new CustomEvent('sharedmeteopreferences',{detail:{indoorSensor:id}}));
   refreshIndoorSensor(id);return true;
  }
  function refreshIndoorSensor(id=selectedIndoorSensor()){if(!indoorSensors().some(sensor=>sensor.id===id&&sensor.configured))return;window.CasaCloudRead?.ensureTemperatureFresh(id)}
@@ -200,9 +204,9 @@
   activityDevices:()=>window.CasaMeteoActivity?.devices()||[],
   openActivityDevice,openIndoorSensor,openPresenceSettings,
   activitySnapshot:()=>window.CasaMeteoActivity?.snapshot()||[],
-  openPresenceHistory:id=>{if(!host.hidden)window.CasaPresenceHistoryView?.open(id,{trigger:frame,red:frame.contentDocument?.documentElement.classList.contains('red-night')})},
+  openPresenceHistory:id=>{if(!host.hidden)window.CasaPresenceHistoryView?.open(id,{trigger:frame,red:frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red'})},
   presenceSnapshot:()=>window.CasaPresence?.snapshot?.()||[],
-  openSensorHistory:()=>{window.CasaSensorHistoryView?.open(selectedIndoorSensor(),undefined,frame,{red:frame.contentDocument?.documentElement.classList.contains('red-night')});},
+  openSensorHistory:()=>{window.CasaSensorHistoryView?.open(selectedIndoorSensor(),undefined,frame,{red:frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red'});},
   indoorSensors,selectIndoorSensor,
   bedroomClimate:()=>CasaMeteoCore.indoorClimate(selectedIndoorSensor(),indoorSensors(),id=>window.CasaCloudRead?.temperatureSnapshot(id)?.reading),
   realTemperature:()=>{const s=window.CasaCloudRead?.temperatureSnapshot();return CasaMeteoCore.realTemperature(s?.configured,s?.reading)},

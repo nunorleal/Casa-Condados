@@ -15,8 +15,8 @@
   else if(kind==='light'){add('light',s['light:'+i]||s.lights?.[i]);if(!candidates.length)add('meter',s.meters?.[i]);}
   else{add('switch',s['switch:'+i]);add('pm1',s['pm1:'+i]);add('meter',s.meters?.[i]);if(kind!=='relay')add('emeter',s.emeters?.[i]);}
   const item=candidates.length===1?candidates[0]:null,c=item?.c,raw=c&&(Object.hasOwn(c,'apower')?c.apower:c.power),errors=[...(Array.isArray(s.errors)?s.errors:[]),...(Array.isArray(c?.errors)?c.errors:[])];
-  const valid=!!item&&!device?.error&&s.is_valid!==false&&c.is_valid!==false&&!errors.length&&!s.overpower&&!s.overtemperature&&!s.overvoltage&&!c.overpower&&!c.overtemperature&&!c.overvoltage&&typeof raw==='number'&&Number.isFinite(raw)&&raw>=0;
-  return {online:device?.online===true||device?.online===1,valid,powerWatts:valid?raw:null,component:item?.family||kind};
+  const valid=!!item&&!device?.error&&s.is_valid!==false&&c.is_valid!==false&&!errors.length&&!s.overpower&&!s.overtemperature&&!s.overvoltage&&!c.overpower&&!c.overtemperature&&!c.overvoltage&&typeof raw==='number'&&Number.isFinite(raw)&&(raw>=0||kind==='emeter');
+  return {online:device?.online===true||device?.online===1,valid,powerWatts:valid?(kind==='emeter'?Math.max(0,raw):raw):null,component:item?.family||kind};
  }
  function current(r,now=Date.now()){return !!(r?.online&&r.valid&&!r.error&&Number.isFinite(r.fetchedAt)&&now>=r.fetchedAt&&now-r.fetchedAt<=45000)}
  return {aggregate,reading,current,consumers};

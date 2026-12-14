@@ -58,3 +58,18 @@ test('kitchen badges ignore the measured basal watts while preserving meter read
  assert.equal(client.kitchenMeterSnapshot('hob').activity,true);
  assert.equal(client.kitchenMeterSnapshot('oven').activity,true);
 });
+
+
+test('negative kitchen EM power is valid idle zero, without hiding offline or invalid measurements',async()=>{
+ let online=true,valid=true,power=-4.59;
+ const client=Cloud.create({interval:0,fetch:async()=>({status:200,text:async()=>JSON.stringify([{id,online,status:{emeters:[{power,total:2000,is_valid:valid},{power:30,total:4000}]}}])})});
+ const kitchen={oven:{deviceId:id,channel:0},hob:{deviceId:id,channel:1}};
+ client.configure({server:'https://shelly-fixture.shelly.cloud',authKey:'FAKE'},null,null,null,null,null,null,null,null,{}, {}, {}, {},null,null,null,null,{}, {}, {},null,kitchen);
+ await client.refresh();
+ let r=client.kitchenMeterSnapshot('oven');assert.equal(r.fresh,true);assert.equal(r.powerWatts,0);assert.equal(r.activity,false);
+ assert.equal(client.kitchenMeterSnapshot('hob').powerWatts,30);
+ assert.equal(client.healthSnapshot()[0].status,'ready');
+ online=false;await client.refresh();assert.equal(client.kitchenMeterSnapshot('oven').fresh,false);assert.equal(client.kitchenMeterSnapshot('oven').powerWatts,null);
+ online=true;valid=false;await client.refresh();assert.equal(client.kitchenMeterSnapshot('oven').fresh,false);
+ valid=true;power=1500;await client.refresh();assert.equal(client.kitchenMeterSnapshot('oven').powerWatts,1500);assert.equal(client.kitchenMeterSnapshot('oven').activity,true);
+});
