@@ -82,8 +82,8 @@
   touch-action: manipulation;
 }
 .history-sync-indicator i { background: #9eafb8; }
-.history-sync-indicator[data-role="Emissor"] i,
-.history-sync-indicator[data-role="Recetor"][data-sync-ok="true"][data-disconnected="false"][data-emitter-inactive="false"] i { background: var(--shelly-ready-green); }
+.history-sync-indicator[data-role="Emissor"] i { background: var(--shelly-ready-green); }
+.history-sync-indicator[data-role="Recetor"][data-sync-ok="true"][data-disconnected="false"][data-emitter-inactive="false"] i { background: #468bb5; }
 .history-sync-indicator[aria-busy="true"] { opacity: .75; }
 .history-sync-indicator[hidden],
 .meteo-visible .history-sync-indicator,
@@ -122,3 +122,13 @@ body button.history-sync-indicator[data-emitter-inactive="true"]{
 }
 body button.history-sync-indicator[data-emitter-inactive="true"] i{background:#ff7770;opacity:1}
 body button.history-sync-indicator[data-emitter-inactive="true"] small{color:inherit}
+
+/* Keep the sync status centred inside the circular indicator. */
+body button.history-sync-indicator small {
+  display:block;
+  max-width:80%;
+  margin:0;
+  white-space:pre-line;
+  text-align:center;
+  line-height:1.15;
+}

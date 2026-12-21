@@ -254,6 +254,6 @@
  function openEquipment(id){open();const target=$(id);if(!target)return false;return revealId(target.matches('input')?target:target.querySelector('input'))}
  window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue!==baseline)status('A configuração mudou noutra janela. Recarregue antes de guardar.',true)});
  window.addEventListener('roomnameschange',()=>{for(const d of host.querySelectorAll('[data-setup-room]')){const [floor,room]=d.dataset.setupRoom.split(':');d.querySelector('summary').textContent=window.CasaRoomNames.get(floor,room)}});
- window.CasaShellySetup={sharedConfiguration,applySharedConfiguration,applySharedDisabled,open,openEquipment,openDevice,isDirty:blocked,activeSnapshot:()=>C.activeSetup(saved,plans),snapshot:()=>C.setup(saved,plans)};
+ window.CasaShellySetup={emitterReadiness:()=>({ready:!!(sessionKey&&saved.server)&&!blocked(),reason:!sessionKey?'Falta a chave Shelly Cloud neste dispositivo':blocked()?'Há alterações Shelly por guardar':''}),sharedConfiguration,applySharedConfiguration,applySharedDisabled,open,openEquipment,openDevice,isDirty:blocked,activeSnapshot:()=>C.activeSetup(saved,plans),snapshot:()=>C.setup(saved,plans)};
  configureCloud();
 })();

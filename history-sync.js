@@ -22,10 +22,11 @@
   const setSharedActivity = row => window.CasaMeteoActivity?.setShared(row);
   let status = 'Inicia sessão para consultar o histórico partilhado.';
 
-  const settings = document.getElementById('energy-settings-actions');
+  const settings = document.getElementById('sync-settings-actions') || document.getElementById('energy-settings-actions');
   const access = document.createElement('button');
   access.type = 'button';
-  access.textContent = 'Sincronizar histórico';
+  access.textContent = 'Atualização';
+  access.hidden = settings.id === 'sync-settings-actions';
   settings.append(access);
 
   const indicator = document.createElement('button');
@@ -47,7 +48,7 @@
   dialog.setAttribute('aria-labelledby', 'history-sync-title');
   dialog.innerHTML = `
     <button type="button" class="energy-tariff-close" aria-label="Fechar">×</button>
-    <h2 id="history-sync-title">Sincronizar histórico</h2>
+    <h2 id="history-sync-title">Atualização</h2>
     <form>
       ${fromFile ? '<p class="energy-hint">Neste ficheiro local, a sessão dura enquanto a página estiver aberta. Para guardar a sessão, abre a app por HTTPS ou localhost.</p>' : ''}
       <label>Email <input type="email" autocomplete="username" required></label>
@@ -62,14 +63,20 @@
         </div>
         <div class="backup-actions"><button type="button" data-dismiss-writer-warning>Dispensar aviso</button></div>
       </div>
-      <label class="energy-check"><input type="checkbox"> Usar este dispositivo para recolher e enviar o histórico</label>
-      <p class="energy-hint">Ativa esta opção apenas no dispositivo que guarda o histórico desta casa. Ao ativar, envias os registos de consumo para o Supabase.</p>
-      <div class="backup-actions">
-      <button type="button" data-force-writer class="secondary-action">Assumir como emissor neste dispositivo</button>
-      <p class="energy-hint">Transfere a função para este dispositivo. O anterior passa a recetor quando voltar a comunicar. Os históricos e configurações são preservados.</p>
-        <button type="button" data-refresh class="primary">Sincronizar agora</button>
-        <button type="button" data-sign-out>Terminar sessão</button>
-      </div>
+      <section class="history-sync-local">
+        <h3>Este dispositivo</h3>
+        <label class="energy-check"><input type="checkbox"> Recolher e enviar o histórico</label>
+        <p class="energy-hint">Ativa apenas no dispositivo escolhido como emissor desta casa.</p>
+        <div class="history-sync-actions">
+          <button type="button" data-refresh class="secondary-action">Sincronizar agora</button>
+          <button type="button" data-sign-out class="secondary-action">Terminar sessão</button>
+        </div>
+        <details class="history-sync-transfer">
+          <summary>Transferir o emissor para este dispositivo</summary>
+          <p class="energy-hint">O anterior passa a recetor quando voltar a comunicar. Os históricos e configurações são preservados.</p>
+          <button type="button" data-force-writer class="secondary-action">Assumir como emissor neste dispositivo</button>
+        </details>
+      </section>
     </div>
     <p data-writer-status aria-live="polite" hidden></p>
     <p role="status"></p>
@@ -94,6 +101,26 @@
     catch { return null; }
   }
 
+
+  const devices = window.CasaDeviceRegistry?.mount({house,host:userControls,
+    getSession:()=>session,getClient:()=>client,
+    getWriter(){let current=writerSettings();if(!current?.key){current={key:crypto.randomUUID(),enabled:false,conflict:false};localStorage.setItem(writerStorage(),JSON.stringify(current))}return current},
+    readiness(){const cloud=window.CasaShellySetup?.emitterReadiness?.()||{ready:false,reason:'Configuração Shelly indisponível'};if(!cloud.ready)return cloud;const people=presence?.emitterReadiness?.()||{ready:true};return people.ready?{ready:!busy,reason:busy?'Sincronização em curso':''}:people},
+    async accept(key){
+      if(!session||busy)throw Error('A confirmação aguarda o fim da sincronização.');
+      const owner=session.user.id;busy=true;
+      try{
+        if(!await window.CasaHistoryWriterCore.verify(client,house,key))throw Error('O emissor mudou entretanto. A transferência não foi aplicada neste dispositivo.');
+        const remote=syncResult(await client.from('casa_energy_history').select('reading_at,snapshot').eq('house',house).single());
+        if(session?.user.id!==owner)return;
+        if(remote?.snapshot)daily.adoptWriterHistory(remote.snapshot);
+        localStorage.setItem(writerStorage(),JSON.stringify({key,enabled:true,conflict:false}));
+        pendingRelease=null;writerCheck=null;noWriterConfirmed=false;downloaded=0;sent=0;
+        clearSyncConfirmation();setSharedActivity(null);setSharedRates(null);daily.setSharedHistory(null);presence?.emitterChanged();
+        paint('Este dispositivo assumiu a função de emissor por pedido remoto.');
+      }finally{busy=false;if(session?.user.id===owner)void sync()}
+    }
+  });
 
   async function ensureWriter(){
     const writer=writerSettings(),owner=session?.user.id;
@@ -146,8 +173,8 @@
       const role = writerBox.checked ? 'Emissor' : 'Recetor';
       indicator.dataset.role = role;
       indicator.dataset.disconnected = String(disconnected);
-      roleLabel.textContent = showNoWriter && !disconnected ? 'Sem emissor' : role;
-      const action = writerBox.checked ? 'Enviar histórico para o Supabase' : 'Atualizar histórico do Supabase';
+      roleLabel.textContent = showNoWriter && !disconnected ? 'Sem\nemissor' : role;
+      const action = 'Abrir atualização e dispositivos';
       indicator.setAttribute('aria-label', [role, disconnected ? 'Sem ligação' : '', showNoWriter ? noWriter : '', action].filter(Boolean).join(' · '));
       indicator.title = [action, showNoWriter ? noWriter : '', status].filter(Boolean).join(' · ');
     }
@@ -171,6 +198,7 @@
         setSharedActivity(null);
         setSharedRates(null);
       }
+      if(changedUser)window.CasaShellyLive?.disconnect();
       // Keep app rendering out of the SDK's sign-in callback.
       setTimeout(() => {
         if (changedUser) {
@@ -186,7 +214,9 @@
         }
         paint();
         plantSettings?.connect(client, session?.user.id ?? null);
+        window.CasaShellyLive?.connect(client,session?.user.id??null,{getWriter:writerSettings,ensureWriter});
         presence?.connect(client, session?.user.id ?? null, () => writerSettings()?.enabled === true);
+        devices?.connect();
         window.CasaSensorHistory?.connect(client, session?.user.id ?? null, () => writerSettings()?.enabled === true);
         if (session) sync();
       }, 0);
@@ -380,8 +410,10 @@
     if(window.CasaSettingsShell)window.CasaSettingsShell.open(dialog);else dialog.showModal();
     if (connect()) sync();
   }
+  dialog.addEventListener('toggle',()=>{if(dialog.open)void devices?.refresh()});
   access.addEventListener('click', openSyncDialog);
-  indicator.addEventListener('click', sync);
+  window.addEventListener('updatesettingsopen',()=>openSyncDialog());
+  indicator.addEventListener('click', openSyncDialog);
   dialog.querySelector('.energy-tariff-close').addEventListener('click', () => dialog.close());
   function signInError(error) {
     if (!navigator.onLine) return 'Sem ligação à Internet. Tenta novamente quando estiveres online.';
@@ -468,6 +500,7 @@
 
   dialog.querySelector('[data-dismiss-writer-warning]').addEventListener('click', dismissWriterWarning);
   dialog.querySelector('[data-refresh]').addEventListener('click', () => {
+    void devices?.refresh();
     void presence?.sync();
     void window.CasaSensorHistory?.sync(true);
     sync();
