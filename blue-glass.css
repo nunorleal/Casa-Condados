@@ -2,7 +2,7 @@
    Independent visual layer: no changes to plans, materials or addons. */
 :root{
  --banner-glass:radial-gradient(ellipse at 9% 0%,#ffffff66,transparent 46%),radial-gradient(ellipse at 100% 95%,#dbf5ff38,transparent 40%),linear-gradient(112deg,#ffffff12 12%,#ffffff2e 28%,transparent 48%),linear-gradient(110deg,#3b657f70,#193c548a 64%,#345b7570);
- --banner-border:rgba(235,249,255,.48);
+ --banner-border:rgba(235,249,255,.16);
  --banner-text:#f4f8fc;
  --banner-muted:#d0e1ee;
  --ink:#233f56;
@@ -42,4 +42,4 @@ dialog .check-row input{accent-color:#426e8c}
 .backup-settings{border-top:1px solid var(--line);padding-top:22px}.backup-settings h3{font-size:15px;margin:0 0 10px}.backup-actions{display:flex;flex-wrap:wrap;gap:8px}.backup-actions button{flex:1;min-height:46px;padding:11px 14px;border-radius:10px;background:#e5edf4;color:#3e6582;font-size:12px}.backup-actions .primary{background:#426e8c;color:#fff}.backup-settings h4{font-size:13px;margin-bottom:10px}#backup-summary{padding-left:18px;color:var(--muted);font-size:12px;line-height:1.9}#backup-status{min-height:20px}#backup-status.error{color:#9b493d}
 
 /* Static liquid-glass edge: no extra layer, movement or backdrop-filter. */
-.room-label,.room-label.stairs,.dock{box-shadow:inset 0 1px 0 #ffffffa6,inset 1px 0 0 #ffffff4d,inset 0 -1px 0 #e1f6ff80,0 3px 10px #06172424;text-shadow:0 1px 2px #071c2a66}
+.room-label,.room-label.stairs,.dock{box-shadow:0 3px 10px #0617241c;text-shadow:0 1px 2px #071c2a66}
