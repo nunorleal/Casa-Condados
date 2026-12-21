@@ -197,6 +197,7 @@
         setSharedActivity(null);
         setSharedRates(null);
       }
+      if(changedUser)window.CasaShellyLive?.disconnect();
       // Keep app rendering out of the SDK's sign-in callback.
       setTimeout(() => {
         if (changedUser) {
@@ -212,6 +213,7 @@
         }
         paint();
         plantSettings?.connect(client, session?.user.id ?? null);
+        window.CasaShellyLive?.connect(client,session?.user.id??null,{getWriter:writerSettings,ensureWriter});
         presence?.connect(client, session?.user.id ?? null, () => writerSettings()?.enabled === true);
         devices?.connect();
         window.CasaSensorHistory?.connect(client, session?.user.id ?? null, () => writerSettings()?.enabled === true);
