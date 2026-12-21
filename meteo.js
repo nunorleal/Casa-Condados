@@ -187,9 +187,9 @@
  function toggleLamp(){return CasaMeteoCore.lampAction(window.CasaShelly,settings)}
  async function openMorningBlind({sunrise,sunset,timezone}={}){
   let prefs={};try{prefs=CasaMeteoCore.preferences(JSON.parse(localStorage.getItem('casa-nl-meteo-v1')||'{}'))}catch{}
-  const context=()=>({red:!host.hidden&&!document.hidden&&frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red',now:Date.now(),sunrise,sunset,morningBlindStart:prefs.morningBlindStart||'06:00',timezone:window.CasaEnvironment?.getState().city?.timezone||timezone||'Europe/Lisbon'});
+  const context=()=>({visible:!host.hidden&&!document.hidden,red:!host.hidden&&!document.hidden&&frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red',now:Date.now(),sunrise,sunset,morningBlindStart:prefs.morningBlindStart||'06:00',timezone:window.CasaEnvironment?.getState().city?.timezone||timezone||'Europe/Lisbon'});
   const cloud=window.CasaCloudRead;
-  const api=cloud&&{isBusy:()=>cloud.isBusy(),hasUnsavedChanges:()=>window.CasaShellySetup.isDirty(),command:async(role,target)=>{if(role!=='master'||target!=='open')return false;const result=await cloud.commandBlind('master-north','open');return result?.accepted===true}};
+  const api=cloud&&{lockKey:cloud,isBusy:()=>cloud.isBusy(),prepareMorningBlind:()=>cloud.prepareMorningBlind(),hasUnsavedChanges:()=>window.CasaShellySetup.isDirty(),command:async(role,target)=>{if(role!=='master'||target!=='open')return false;const result=await cloud.commandBlind('master-north','open');return result?.accepted===true}};
   return CasaMeteoCore.morningBlindAction(api,()=>window.CasaMeteoBridge.bedroomBlind(),context);
  }
  function indoorSensors(){const places={master:['3','master'],living:['3','living'],meteo:['3','balcony-south'],garage:['-1','garage']};return (window.CasaCloudRead?.temperatureEntries?.()||[]).map(sensor=>({...sensor,name:places[sensor.id]?window.CasaRoomNames.get(...places[sensor.id]):sensor.id}))}
@@ -216,7 +216,7 @@
   indoorSensors,selectIndoorSensor,
   bedroomClimate:()=>CasaMeteoCore.indoorClimate(selectedIndoorSensor(),indoorSensors(),id=>window.CasaCloudRead?.temperatureSnapshot(id)?.reading),
   realTemperature:()=>{const s=window.CasaCloudRead?.temperatureSnapshot();return CasaMeteoCore.realTemperature(s?.configured,s?.reading)},
-  bedroomBlind:()=>CasaMeteoCore.bedroomBlind(window.CasaCloudRead?.blindSnapshot('master-north')),
+  bedroomBlind:()=>{const state=window.CasaCloudRead?.blindSnapshot('master-north');return {...CasaMeteoCore.bedroomBlind(state),pending:!!state?.pending,moving:state?.fresh===true&&state?.moving===true}},
   blindBusy:()=>!!window.CasaCloudRead?.isBusy(),
   lamp:()=>window.CasaShelly?.lampSnapshot('master')||{configured:false,state:null,busy:false,ready:false,error:''},
   city:()=>window.CasaEnvironment?.getState().city,
