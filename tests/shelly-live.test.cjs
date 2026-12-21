@@ -57,3 +57,9 @@ test('receiver can load shared readings without a local Shelly key; command guar
  const R=require('../cloud-read-core.js');let reads=0,sends=0;global.CasaShellyLive={receiving:()=>true,read:async()=>{reads++;return {devices:[C.device(raw(),id)],observations:{[id]:at}}}};
  try{const c=R.create({now:()=>at+1000,interval:0,sleep:async()=>{},locks:null,fetch:async()=>{sends++;throw Error('Receiver must not contact Cloud')}});c.configure({server:host,authKey:''},{source:'custom',deviceId:id,channel:0,contractKVA:6.9});await c.refresh();assert.equal(c.snapshot().powerKW,.123);assert.equal(c.snapshot().fresh,true);assert.equal(c.snapshot().accountReady,false);assert.equal(reads,1);assert.equal(sends,0)}finally{delete global.CasaShellyLive}
 });
+
+test('explicit command preparation permits just one direct read of the selected device, never fleet polling',async()=>{
+ const f=fixture();f.bridge.prepareCommand(auth,{id});await f.bridge.read(auth,{ids:[id]},()=>true,f.direct);assert.equal(f.cloud(),0);
+ await f.bridge.read(auth,{ids:[id],feedback:true},()=>true,f.direct);assert.equal(f.cloud(),1);await f.bridge.read(auth,{ids:[id],feedback:true},()=>true,f.direct);assert.equal(f.cloud(),1);
+ f.bridge.commandAccepted(auth,{id});await f.bridge.read(auth,{ids:[id],feedback:true},()=>true,f.direct);assert.equal(f.cloud(),2);
+});
