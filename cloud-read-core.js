@@ -124,7 +124,7 @@
    return [...new Set(list.filter(Boolean).map(b=>b.deviceId))];
   }
   function connectionState(scope=null){const ids=scopeIds(scope),records=ids.map(id=>deviceConnections.get(id)),offlineCount=records.filter(r=>r?.online===false).length;return {configured:ids.length>0,offline:offlineCount>0,offlineCount,known:records.filter(r=>typeof r?.online==='boolean').length}}
-  function paused(){return now()<(transport.stats(credentials.server).retryAt||0)||authorizationFailed}
+  function paused(){return !globalThis.CasaShellyLive?.receiving?.()&&(now()<(transport.stats(credentials.server).retryAt||0)||authorizationFailed)}
   function relayEntries(){return [...Object.entries(applianceTargets).map(([role,p])=>({key:'appliance:'+role,id:applianceBindings[role]?.deviceId,target:p.on,revision:p.revision})),...(dehumidifierTarget?[{key:'dehumidifier',id:dehumidifierBinding?.deviceId,target:dehumidifierTarget.on,revision:dehumidifierTarget.revision}]:[]),...(heaterTarget?[{key:'heater',id:heaterBinding?.deviceId,target:heaterTarget.on,revision:heaterTarget.revision}]:[]),...Object.entries(lightTargets).map(([id,p])=>({key:'light:'+id,id:lightBindings[id]?.deviceId,target:p.brightness!==undefined?'brightness:'+p.brightness:p.on,revision:p.revision})),...Object.entries(blindCommands).map(([id,p])=>({key:'cover:'+id,kind:'cover',id:blindBindings[id]?.deviceId,target:p.target==='open'?100:p.target==='close'?0:p.target,before:p.before,revision:p.revision})),...(alarmTarget?[{key:'alarm',id:alarmBindings.arm?.deviceId,target:alarmTarget.armed,revision:alarmTarget.revision}]:[])];}
   // Continue within the same three-check ticket when Cloud reports the relay before its watts.
   function consumptionReading(key){if(key==='heater')return heaterMeter;if(key==='dehumidifier')return dehumidifierMeter;const role=key.slice(10);return role==='tv'?tvReading:role==='dishwasher'?dishwasherReading:balconyReadings[role]||mediaReadings[role]}
@@ -196,7 +196,7 @@
   async function refresh(options={}){const level=options.confirmation?2:options.priority?1:0;waitingLevels[level]++;try{return await refreshDevices(options)}finally{waitingLevels[level]--}}
   async function refreshDevices({manual=false,isCurrent=()=>true,isSelected=()=>true,ids=null,priority=false,confirmation=false,force=ids===null,feedback=confirmation}={}){
    const version=generation,queuedAt=now(),level=confirmation?2:priority?1:0;let waited=false;
-   if(!credentials.server||!credentials.authKey||!isCurrent()||!isSelected())return snapshot();
+   if(!credentials.server||(!credentials.authKey&&!globalThis.CasaShellyLive?.receiving?.())||!isCurrent()||!isSelected())return snapshot();
    if(authorizationFailed&&manual)authorizationFailed=false;
    if(paused()){if(ids)for(const id of ids)deferred.add(id);return snapshot()}
    if(activeRead&&level>activeRead.level)cancelReads();
@@ -206,7 +206,7 @@
    if(!chosen.length)return snapshot();
    const epoch=readEpoch,c={...credentials},unresolved=new Set(chosen),current=()=>version===generation&&epoch===readEpoch&&isCurrent()&&!commandCount;
    activity={running:true,error:false,totalDevices:chosen.length,doneDevices:0,totalRequests:Math.ceil(chosen.length/10),doneRequests:0};
-   const run=async()=>{try{for(let i=0;i<chosen.length;i+=10){if(!current()||!isSelected())return;const batch=chosen.slice(i,i+10),result=await transport.request(c,'status',{ids:batch,feedback},current);if(!current())return;if(result.observations){for(const id of batch)apply(result.devices,[id],result.observations[id.toLowerCase()])}else apply(result.devices,batch);batch.forEach(id=>unresolved.delete(id));activity.doneDevices+=batch.length;activity.doneRequests++;emit();}}
+   const run=async()=>{try{for(let i=0;i<chosen.length;i+=10){if(!current()||!isSelected())return;const batch=chosen.slice(i,i+10),result=await transport.request(c,'status',{ids:batch,feedback},current);if(!current())return;if(result.observations){for(const id of batch){const at=result.observations[id.toLowerCase()];if(Number.isFinite(at)&&at>0)apply(result.devices,[id],at)}}else apply(result.devices,batch);batch.forEach(id=>unresolved.delete(id));activity.doneDevices+=batch.length;activity.doneRequests++;emit();}}
     catch(e){if(version!==generation||epoch!==readEpoch||e.code==='STATUS_CANCELLED')return;error=e.message;activity.error=true;if(transport.stats(c.server).lastFailure==='authorization')authorizationFailed=true;if(transport.stats(c.server).lastFailure==='limit'&&ids!==null)for(const id of unresolved)deferred.add(id);markError([...unresolved]);}
     finally{if(version===generation)activity.running=false;}};
    // Yield once so ownership exists before a synchronous transport can complete.
