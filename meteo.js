@@ -184,7 +184,8 @@
   window.CasaRooms.open(...place);
   return true;
  }
- function toggleLamp(){return CasaMeteoCore.lampAction(window.CasaShelly,settings)}
+ function lampSnapshot(){const s=window.CasaCloudRead?.lightSnapshot('3:master');return s?{...s,state:typeof s.on==='boolean'?{on:s.on}:null,ready:s.canControl&&!window.CasaShellySetup?.isDirty(),error:s.message||''}:{configured:false,state:null,busy:false,ready:false,error:''}}
+ async function toggleLamp(){const s=lampSnapshot();if(!s.configured){settings();return}if(s.busy||s.pending)return;if(!s.ready||!s.state){await window.CasaCloudRead?.refresh();return}await window.CasaCloudRead.commandLight('3:master',!s.state.on)}
  async function openMorningBlind({sunrise,sunset,timezone}={}){
   let prefs={};try{prefs=CasaMeteoCore.preferences(JSON.parse(localStorage.getItem('casa-nl-meteo-v1')||'{}'))}catch{}
   const context=()=>({visible:!host.hidden&&!document.hidden,red:!host.hidden&&!document.hidden&&frame.contentDocument?.querySelector('main')?.dataset.nightPalette==='red',now:Date.now(),sunrise,sunset,morningBlindStart:prefs.morningBlindStart||'06:00',timezone:window.CasaEnvironment?.getState().city?.timezone||timezone||'Europe/Lisbon'});
@@ -218,7 +219,7 @@
   realTemperature:()=>{const s=window.CasaCloudRead?.temperatureSnapshot();return CasaMeteoCore.realTemperature(s?.configured,s?.reading)},
   bedroomBlind:()=>{const state=window.CasaCloudRead?.blindSnapshot('master-north');return {...CasaMeteoCore.bedroomBlind(state),pending:!!state?.pending,moving:state?.fresh===true&&state?.moving===true}},
   blindBusy:()=>!!window.CasaCloudRead?.isBusy(),
-  lamp:()=>window.CasaShelly?.lampSnapshot('master')||{configured:false,state:null,busy:false,ready:false,error:''},
+  lamp:lampSnapshot,
   city:()=>window.CasaEnvironment?.getState().city,
   saveSharedPreferences(prefs){window.dispatchEvent(new CustomEvent('housepreferencechange',{detail:{setting:'meteo-settings',value:prefs}}))},
   setCity:city=>window.CasaEnvironment?.selectCity(city)};
