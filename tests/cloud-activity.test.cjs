@@ -28,3 +28,24 @@ test('focused popup explains paused fleet updates instead of reporting stale dev
 test('without a popup, data awaiting refresh remains distinct from unavailable devices',()=>{
  assert.equal(C.state(input({staleDevices:5}),100001).label,'5 com dados antigos');assert.equal(C.state(input({pendingDevices:5}),100001).label,'5 por consultar');assert.equal(C.state(input({unavailable:5}),100001).label,'5 indisponíveis');
 });
+
+test('receiver progress counts loaded states, independently of batch size or offline readings',()=>{
+ const d=C.state(input({unavailable:2,staleDevices:3}),100001);
+ const result=C.receptionProgress(d,{total:23,received:23,fresh:23,offline:2});
+ assert.equal(result.percent,100);assert.equal(result.tone,'warning');assert.match(result.label,/2 offline/);
+ assert.equal(C.receptionProgress(d,{total:23,received:12,fresh:12}).percent,52);
+ const stale=C.receptionProgress({...d,unavailable:0},{total:23,received:23,fresh:20});
+ assert.equal(stale.percent,100);assert.equal(stale.tone,'ready');assert.match(stale.label,/por atualizar/);
+ assert.equal(C.receptionProgress({...d,unavailable:0},{total:23,received:23,fresh:23}).tone,'ready');
+ assert.equal(C.receptionProgress(d,{total:23,received:0,fresh:0}).percent,0);
+ assert.equal(C.receptionProgress(d,null),null);
+});
+
+test('receiver stays green for resting, paused and old feedback; only explicit offline changes it to yellow',()=>{
+ const d=C.state(input({staleDevices:23,pausedDevices:23,focused:true}),200000);
+ const resting={total:23,received:23,fresh:0,offline:0};
+ assert.equal(C.receptionProgress(d,resting).tone,'ready');
+ assert.equal(C.receptionProgress({...d,unavailable:2},resting).tone,'ready');
+ assert.equal(C.receptionProgress(d,{...resting,offline:1}).tone,'warning');
+ assert.match(C.receptionProgress(d,{...resting,offline:1}).label,/1 offline/);
+});
