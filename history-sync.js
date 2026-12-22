@@ -9,7 +9,8 @@
   const plantSettings = window.CasaPlantSettingsSync?.mount(house, document, window);
   const presence = window.CasaPresence?.mount(house);
   const storageKey = 'casa-history-sync-' + house;
-  const cadence = 120000;
+  const cadence = 120000; // Small writer/connection heartbeat remains fast.
+  const historyCadence=900000;let lastHistoryDownload=0,historyRequested=false;
   let backupLogin=null,backupRecovery=null,manualAccess=null,useManualLogin=false,restoringBackup=false;
   const backupLoginKey=storageKey+'-backup-login';
   let client, session, busy = false;
@@ -370,7 +371,8 @@
         paint('À espera do primeiro envio do dispositivo de recolha.');
         return;
       }
-      if (row.reading_at !== downloaded) {
+      const requestedHistory=historyRequested;historyRequested=false;
+      if (row.reading_at !== downloaded && (!downloaded||manual||requestedHistory||Date.now()-lastHistoryDownload>=historyCadence)) {
         const baseline=downloaded&&downloadedHistory&&Date.now()-fullHistoryAt<86400000?downloaded:0;
         let record;
         try{
@@ -385,7 +387,7 @@
           record={...record,partial:false,snapshot:window.CasaDailyEnergyCore.validate(record.snapshot)};
         }
         if(!record.partial)fullHistoryAt=Date.now();
-        downloadedHistory=record.snapshot;daily.setSharedHistory(record.snapshot);downloaded=record.reading_at;
+        downloadedHistory=record.snapshot;daily.setSharedHistory(record.snapshot);downloaded=record.reading_at;lastHistoryDownload=Date.now();
       }
       // A previous publishing conflict does not invalidate a successful download.
       indicator.dataset.syncOk = 'true';
@@ -547,6 +549,7 @@
     credentials:()=>backupLogin?{...backupLogin}:null,
     email:()=>session?.user.email||email.value.trim(),
     refresh:()=>session?sync():Promise.resolve(),
+    refreshHistory:()=>{historyRequested=true;return session?sync():Promise.resolve()},
     storageKey:backupLoginKey
   };
   let savedLogin=null;try{const value=JSON.parse(localStorage.getItem(backupLoginKey)||'null');if(value)savedLogin=window.CasaBackupCrypto.validateSupabase(value)}catch{}
