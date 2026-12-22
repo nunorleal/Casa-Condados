@@ -26,5 +26,16 @@
   else if(v.unavailable){phase='unavailable';label=v.unavailable+' '+(v.unavailable===1?'indisponível':'indisponíveis');tone='warning'}
   return {phase,label,tone,ready:phase==='ready'||phase==='background',availableDevices:Math.max(0,v.count-v.unavailable-(v.staleDevices||0)-(v.pendingDevices||0)),configuredDevices:v.count,doneDevices:a.doneDevices,totalDevices:a.totalDevices||v.count,doneRequests:a.doneRequests,totalRequests:a.totalRequests,unavailable:v.unavailable,staleDevices:v.staleDevices||0,pendingDevices:v.pendingDevices||0,pausedDevices:v.pausedDevices||0,focused:!!v.focused,confirming:v.confirming,lastFetched:v.lastFetched,session:{...s}};
  }
- return {state,readingCondition};
+ function receptionProgress(d,r){
+  if(!r)return null;
+  const total=r.total,received=r.received,complete=total>0&&received===total;
+  const warning=received>r.fresh||d.unavailable>0;
+  const tone=warning?'warning':complete?'ready':received?'working':'muted';
+  let label=received?'Dados recebidos · '+received+'/'+total:'A aguardar dados do emissor';
+  if(received>r.fresh)label+=' · leituras por atualizar';
+  if(d.unavailable)label+=' · '+d.unavailable+' indisponíveis';
+  if(['sending','confirming','dirty'].includes(d.phase))label+=' · '+d.label;
+  return {percent:total?Math.round(100*received/total):0,complete,tone,label};
+ }
+ return {receptionProgress,state,readingCondition};
 });
